@@ -1,4 +1,3 @@
-# smartvidcrop-studio
 # SmartVidCrop Studio
 
 Demo web interaktif untuk **pemotongan otomatis (auto-cropping) video landscape** ke rasio **1:1, 4:5, dan 9:16** tanpa pelatihan model (*zero-training*). Dibuat sebagai prototipe dari penelitian:
