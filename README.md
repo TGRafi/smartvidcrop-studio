@@ -4,7 +4,7 @@ Demo web interaktif untuk **pemotongan otomatis (auto-cropping) video landscape*
 
 > *Zero-Training Saliency-Based Video Auto-Cropping: A Comparison of Clustering Methods and Temporal Stabilization* (naskah dalam proses di JUITA: Jurnal Informatika).
 
-**Demo langsung:** [https://USERNAME.github.io/smartvidcrop-studio/](https://tgrafi.github.io/smartvidcrop-studio/)
+**Demo langsung:** https://tgrafi.github.io/smartvidcrop-studio/
 
 ## Fitur
 
