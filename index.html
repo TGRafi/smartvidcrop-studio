@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmartVidCrop Studio</title>
+<meta name="claude:search" content="Dark-themed web studio for SmartVidCrop zero-training video auto-cropping. Upload a landscape video, pick 1:1, 4:5 or 9:16, analyse it in the browser, then compare the SmartVidCrop result against a baseline such as a centre crop, side by side with a focus timeline and jitter and saliency-coverage metrics. Video reframing tool.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: sticky control rail (1 video, 2 format, 3 proses) + stage (original, hasil, pembanding) + timeline + metrics. Single dark look by choice. */
+:root{
+  --bg:#0a1017; --panel:#111a24; --panel2:#0d141c; --line:#1f2d3b; --ink:#e7eef4; --ink2:#8da0b1;
+  --accent:#34d9a3; --accent-ink:#04231a; --amber:#f2b34c; --raw:#6e8aa3; --danger:#ff7a6b;
+  --head:'Space Grotesk',system-ui,sans-serif; --font:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font);
+  padding-block:0 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1280px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;justify-content:space-between;padding:22px 0 18px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.brand{font:700 22px var(--head);letter-spacing:-.02em}
+.brand span{color:var(--accent)}
+.brand small{display:block;font:400 12.5px var(--font);color:var(--ink2);letter-spacing:0;margin-top:2px}
+.steps{display:flex;gap:6px;flex-wrap:wrap;list-style:none;margin:0;padding:0;font:12px var(--mono)}
+.steps li{padding:5px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink2)}
+.steps li.on{border-color:var(--accent);color:var(--accent)}
+.layout{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:960px){.layout{grid-template-columns:minmax(0,1fr)}}
+.rail{display:flex;flex-direction:column;gap:14px;position:sticky;top:12px}
+@media (max-width:960px){.rail{position:static}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{margin:0 0 12px;font:600 14px var(--head);letter-spacing:.01em;display:flex;gap:10px;align-items:center}
+.card h2 i{font:500 11px var(--mono);font-style:normal;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:1px 6px}
+.drop{display:block;border:1.5px dashed #2b3e50;border-radius:8px;padding:18px 12px;text-align:center;cursor:pointer;color:var(--ink2);background:var(--panel2);transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:#0f1d1c;color:var(--ink)}
+.drop b{display:block;color:var(--ink);font-weight:500;margin-bottom:2px}
+.drop:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fileinfo{font:12px var(--mono);color:var(--ink2);margin:10px 0 0;word-break:break-all}
+.link{background:none;border:0;color:var(--accent);padding:0;cursor:pointer;font:inherit;text-decoration:underline}
+.ratios{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ratios input,.seg input{position:absolute;opacity:0;pointer-events:none}
+.ratios label{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 6px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:var(--panel2);font:500 13px var(--mono)}
+.ratios label u{display:block;border:2px solid var(--ink2);border-radius:3px;height:34px;text-decoration:none}
+.ratios input:checked+label{border-color:var(--accent);color:var(--accent)}
+.ratios input:checked+label u{border-color:var(--accent);background:rgba(52,217,163,.12)}
+.ratios input:focus-visible+label,.seg input:focus-visible+label{outline:2px solid var(--accent);outline-offset:2px}
+.f{margin-top:14px}
+.f>span.l{display:block;font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg label{padding:6px 10px;border:1px solid var(--line);border-radius:6px;cursor:pointer;background:var(--panel2);font-size:13px}
+.seg input:checked+label{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.seg.amber input:checked+label{background:var(--amber);border-color:var(--amber);color:#2a1c02}
+.rng{display:flex;gap:10px;align-items:center}
+.rng input{flex:1;accent-color:var(--accent);min-width:0}
+.rng output{font:12px var(--mono);min-width:48px;text-align:right}
+details summary{cursor:pointer;font:500 13px var(--font);color:var(--ink2);padding:2px 0}
+details[open] summary{margin-bottom:4px;color:var(--ink)}
+.go{width:100%;border:0;border-radius:8px;padding:12px;background:var(--accent);color:var(--accent-ink);font:600 15px var(--head);cursor:pointer}
+.go:disabled{opacity:.5;cursor:default}
+.go:focus-visible,.btn:focus-visible,.link:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.prog{height:6px;border-radius:4px;background:var(--panel2);margin-top:10px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .1s}
+.status{font:12px var(--mono);color:var(--ink2);margin:8px 0 0;min-height:18px}
+.status.err{color:var(--danger)}
+.stage{padding:14px}
+.panes{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+@media (max-width:760px){.panes{grid-template-columns:1fr 1fr}.panes .p0{grid-column:1/-1}}
+.pane{min-width:0}
+.pane header{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:2px 8px;margin-bottom:6px;min-height:40px}
+.pane h3{margin:0;font:600 13px var(--head)}
+.tag{font:11px var(--mono);color:var(--ink2);white-space:nowrap}
+.pane canvas{display:block;width:100%;height:auto;background:#000;border-radius:6px;border:2px solid transparent}
+.pane.a canvas{border-color:var(--accent)}
+.pane.b canvas{border-color:var(--amber)}
+.pane.p0 canvas{border-color:var(--line)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.empty{position:relative}
+.ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;color:var(--ink2);background:rgba(10,16,23,.78);border-radius:6px;font-size:13px}
+.ph[hidden]{display:none}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.btn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:7px 14px;font:500 13px var(--font);cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;min-width:84px}
+.btn:disabled{opacity:.45;cursor:default}
+.time{font:12px var(--mono);color:var(--ink2);margin-left:auto}
+#tl{width:100%;height:150px;display:block;margin-top:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);cursor:pointer;touch-action:none}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font:11px var(--mono);color:var(--ink2);margin-top:8px}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.cmp{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}
+.cmp th,.cmp td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left}
+.cmp th{font:500 11px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink2)}
+.cmp td.n{font:500 15px var(--mono);font-variant-numeric:tabular-nums}
+.cmp .best{color:var(--accent)}
+.cmpwrap{overflow-x:auto}
+.note{font-size:12px;color:var(--ink2);margin:10px 0 0;max-width:80ch}
+.sec{margin-top:16px}
+.sec h2{margin:0 0 4px;font:600 14px var(--head)}
+.rec{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.rec select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+.dl{display:inline-block;margin-left:4px;color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top">
+  <div class="brand">SmartVidCrop <span>Studio</span><small>Ubah video landscape menjadi 1:1, 4:5, atau 9:16 tanpa pelatihan model</small></div>
+  <ol class="steps" id="steps"><li class="on">1 Video</li><li>2 Format</li><li>3 Proses</li><li>4 Hasil</li></ol>
+</div>
+
+<div class="layout">
+<div class="rail">
+  <section class="card" aria-labelledby="h1"><h2 id="h1"><i>1</i>Video</h2>
+    <div class="drop" id="drop" role="button" tabindex="0" aria-label="Pilih berkas video"><b>Seret video ke sini</b>atau klik untuk memilih berkas (semua format video umum)</div>
+    <input type="file" id="file" accept="video/*,.mp4,.webm,.mov,.m4v,.ogv,.mkv,.avi,.wmv,.flv,.mpg,.mpeg,.3gp,.ts,.mts,.m2ts,.vob" style="position:absolute;left:-9999px;width:1px;height:1px">
+    <button type="button" class="btn" id="pick" style="width:100%;margin-top:8px">Pilih berkas video…</button>
+    <p class="fileinfo" id="fileinfo">Adegan contoh dimuat. <button type="button" class="link" id="usesample">Pakai adegan contoh</button></p>
+  </section>
+
+  <section class="card" aria-labelledby="h2"><h2 id="h2"><i>2</i>Format hasil</h2>
+    <div class="ratios" role="radiogroup" aria-label="Rasio hasil">
+      <input type="radio" name="ratio" id="r1" value="1"><label for="r1"><u style="width:34px"></u>1:1</label>
+      <input type="radio" name="ratio" id="r2" value="0.8"><label for="r2"><u style="width:27px"></u>4:5</label>
+      <input type="radio" name="ratio" id="r3" value="0.5625" checked><label for="r3"><u style="width:19px"></u>9:16</label>
+    </div>
+    <div class="f"><span class="l">Metode pengelompokan</span>
+      <div class="seg" role="radiogroup" aria-label="Metode pengelompokan">
+        <input type="radio" name="grp" id="g1" value="contour" checked><label for="g1">Kontur</label>
+        <input type="radio" name="grp" id="g2" value="dbscan"><label for="g2">DBSCAN</label>
+        <input type="radio" name="grp" id="g3" value="kmeans"><label for="g3">K-Means</label>
+      </div></div>
+    <div class="f"><span class="l">Stabilizer</span>
+      <div class="seg" role="radiogroup" aria-label="Stabilizer">
+        <input type="radio" name="stab" id="s1" value="none" checked><label for="s1">Tanpa</label>
+        <input type="radio" name="stab" id="s2" value="avg"><label for="s2">Kausal</label>
+        <input type="radio" name="stab" id="s3" value="centred"><label for="s3">Terpusat</label>
+        <input type="radio" name="stab" id="s4" value="static"><label for="s4">Statis</label>
+      </div>
+      <div class="rng" style="margin-top:8px"><input id="win" type="range" min="2" max="30" value="10" aria-label="Jendela stabilizer"><output id="win-o">1.0 dtk</output></div>
+    </div>
+    <div class="f"><details><summary>Pengaturan lanjutan</summary>
+      <div class="f"><span class="l">Ambang saliency τ</span><div class="rng"><input id="tau" type="range" min="20" max="230" value="90" aria-label="Ambang saliency"><output id="tau-o">90</output></div></div>
+    </details></div>
+  </section>
+
+  <section class="card" aria-labelledby="h3"><h2 id="h3"><i>3</i>Proses</h2>
+    <button class="go" id="go" type="button">Analisis video</button>
+    <div class="prog" aria-hidden="true"><i id="pbar"></i></div>
+    <p class="status" id="status" role="status">Siap.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h4"><h2 id="h4">Pembanding</h2>
+    <div class="f" style="margin-top:0"><span class="l">Bandingkan hasil dengan</span>
+      <div class="seg amber" role="radiogroup" aria-label="Pembanding">
+        <input type="radio" name="cmp" id="c0" value="center" checked><label for="c0">Crop tengah</label>
+        <input type="radio" name="cmp" id="c1" value="kmeans"><label for="c1">K-Means</label>
+        <input type="radio" name="cmp" id="c2" value="contour"><label for="c2">Kontur</label>
+        <input type="radio" name="cmp" id="c3" value="dbscan"><label for="c3">DBSCAN</label>
+      </div>
+    </div>
+    <div class="f"><span class="l">Stabilizer pembanding</span>
+      <div class="seg amber" role="radiogroup" aria-label="Stabilizer pembanding">
+        <input type="radio" name="cstab" id="cs1" value="none" checked><label for="cs1">Tanpa</label>
+        <input type="radio" name="cstab" id="cs2" value="avg"><label for="cs2">Kausal</label>
+        <input type="radio" name="cstab" id="cs3" value="centred"><label for="cs3">Terpusat</label>
+        <input type="radio" name="cstab" id="cs4" value="static"><label for="cs4">Statis</label>
+      </div>
+    </div>
+    <p class="note">Crop tengah adalah pembanding sederhana: jendela diam di tengah frame.</p>
+  </section>
+</div>
+
+<main>
+  <section class="card stage" aria-label="Hasil">
+    <div class="panes">
+      <figure class="pane p0" style="margin:0"><header><h3>Video asli</h3><span class="tag" id="tag0">–</span></header>
+        <div class="empty"><canvas id="cvO" width="640" height="360"></canvas><div class="ph" id="ph" hidden>Tekan “Analisis video” untuk memulai.</div></div></figure>
+      <figure class="pane a" style="margin:0"><header><h3><span class="sw" style="background:var(--accent)"></span>SmartVidCrop</h3><span class="tag" id="tagA">9:16</span></header><canvas id="cvA" width="203" height="360"></canvas></figure>
+      <figure class="pane b" style="margin:0"><header><h3><span class="sw" style="background:var(--amber)"></span>Pembanding</h3><span class="tag" id="tagB">crop tengah</span></header><canvas id="cvB" width="203" height="360"></canvas></figure>
+    </div>
+    <div class="bar">
+      <button class="btn pri" id="play" type="button" disabled>Putar</button>
+      <button class="btn" id="restart" type="button" disabled>Dari awal</button>
+      <span class="time" id="time">0.0 / 0.0 dtk</span>
+    </div>
+    <canvas id="tl" width="1200" height="150" aria-label="Linimasa posisi crop; klik untuk berpindah waktu"></canvas>
+    <div class="legend"><span><i style="background:var(--raw)"></i>fokus mentah</span><span><i style="background:var(--accent)"></i>pusat crop SmartVidCrop</span><span><i style="background:var(--amber)"></i>pusat crop pembanding</span><span><i style="background:#ff7a6b;width:2px;height:10px"></i>pergantian shot</span></div>
+  </section>
+
+  <section class="card sec" aria-label="Perbandingan metrik">
+    <h2>Perbandingan</h2>
+    <div class="cmpwrap"><table class="cmp"><thead><tr><th>Metrik</th><th><span class="sw" style="background:var(--accent)"></span>SmartVidCrop</th><th><span class="sw" style="background:var(--amber)"></span>Pembanding</th><th>Arti</th></tr></thead>
+      <tbody>
+        <tr><td>Jitter</td><td class="n" id="jA">–</td><td class="n" id="jB">–</td><td>Pergeseran jendela, % lebar frame per detik. Makin kecil makin tenang.</td></tr>
+        <tr><td>Saliency tertangkap</td><td class="n" id="cA">–</td><td class="n" id="cB">–</td><td>Bagian piksel salient (di atas τ) yang jatuh di dalam jendela. Makin besar makin baik.</td></tr>
+        <tr><td>Rata-rata kelompok</td><td class="n" id="gA">–</td><td class="n" id="gB">–</td><td>Jumlah kelompok piksel salient per frame sampel.</td></tr>
+      </tbody></table></div>
+    <p class="note">Metrik di sini dihitung dari peta saliency proxy (kontras warna dan gerak) pada video yang kamu pilih. Ini bukan skor Target Coverage atau Adapted IoU di artikel, yang memakai anotasi manusia dan model UNISAL. Gunakan untuk membandingkan konfigurasi pada video yang sama.</p>
+    <div class="rec"><button class="btn" id="rec" type="button" disabled>Rekam hasil</button>
+      <select id="recwho" aria-label="Yang direkam"><option value="A">SmartVidCrop</option><option value="B">Pembanding</option></select>
+      <span class="status" id="recst" style="margin:0"></span></div>
+    <p class="note">Rekaman berformat WebM, tanpa suara, dibuat di browser dengan memutar video sekali dari awal. Tautan unduh muncul setelah selesai.</p>
+  </section>
+</main>
+</div>
+</div>
+
+<script>
+(function(){
+'use strict';
+const AW=96,AH=54,LAG=2,N=AW*AH,MAXS=600;
+const $=id=>document.getElementById(id);
+const cvO=$('cvO'),cvA=$('cvA'),cvB=$('cvB'),tl=$('tl');
+const xO=cvO.getContext('2d'),xA=cvA.getContext('2d'),xB=cvB.getContext('2d'),xT=tl.getContext('2d');
+const small=document.createElement('canvas');small.width=AW;small.height=AH;const sx=small.getContext('2d',{willReadFrequently:true});
+const samp=document.createElement('canvas');samp.width=640;samp.height=360;const spx=samp.getContext('2d');
+const vid=document.createElement('video');vid.muted=true;vid.playsInline=true;vid.preload='auto';
+
+const S={kind:'sample',W:640,H:360,dur:12,dt:.1,n:0,ratio:.5625,grp:'contour',stab:'none',win:10,tau:90,
+  cmp:'center',cstab:'none',ready:false,busy:false,playing:false,t:0,last:0,maps:null,cut:null,tt:null};
+const cacheF=new Map(),cacheM=new Map();let curA=null,curB=null,token=0;
+
+/* ---------- sample scene ---------- */
+function rnd(n){const x=Math.sin(n*127.1)*43758.5453;return x-Math.floor(x)}
+function drawSample(c,t){
+  const T=t%12,shot=T<6?0:1,lt=shot?T-6:T,g=c.createLinearGradient(0,0,0,360);
+  if(!shot){g.addColorStop(0,'#78a9cf');g.addColorStop(.5,'#cfe2ee');g.addColorStop(.5,'#6d9150');g.addColorStop(1,'#3f5f2e')}
+  else{g.addColorStop(0,'#272a40');g.addColorStop(.55,'#454a6b');g.addColorStop(.55,'#8c7a67');g.addColorStop(1,'#5f5144')}
+  c.fillStyle=g;c.fillRect(0,0,640,360);
+  for(let i=0;i<9;i++){const x=rnd(i+shot*20)*640,h=30+rnd(i*3+1+shot)*50;c.fillStyle=shot?'#383d5c':'#527a3f';c.fillRect(x,180-h,10+rnd(i+9)*14,h+10);c.beginPath();c.arc(x+8,180-h,18+rnd(i+4)*16,0,6.3);c.fill()}
+  c.fillStyle=shot?'rgba(255,255,255,.08)':'rgba(0,0,0,.08)';for(let i=0;i<30;i++)c.fillRect(rnd(i+50)*640,200+rnd(i+70)*150,30+rnd(i)*50,3);
+  const sxp=shot?460-110*Math.sin(lt*.8):50+540*(lt/6),by=300;
+  c.fillStyle='#e8661a';c.fillRect(sxp-26,by-120,52,84);c.fillStyle='#22313f';c.fillRect(sxp-24,by-38,20,44);c.fillRect(sxp+4,by-38,20,44);
+  c.fillStyle='#f1c8a2';c.beginPath();c.arc(sxp,by-142,22,0,6.3);c.fill();
+  if(!shot){const kx=520-60*Math.sin(T*.6),ky=70+14*Math.sin(T*1.4);c.fillStyle='#2b6ef2';c.beginPath();c.moveTo(kx,ky-20);c.lineTo(kx+16,ky);c.lineTo(kx,ky+20);c.lineTo(kx-16,ky);c.closePath();c.fill();c.strokeStyle='#2b6ef2';c.lineWidth=1.5;c.beginPath();c.moveTo(kx,ky+20);c.quadraticCurveTo(kx-20,ky+60,kx-10,ky+100);c.stroke()}
+  else{c.fillStyle='#f4e04d';c.beginPath();c.arc(120+30*Math.sin(lt*1.1),250,17,0,6.3);c.fill()}
+}
+
+/* ---------- saliency proxy (per sample) ---------- */
+function integral(ch){const I=new Float32Array((AW+1)*(AH+1));for(let y=1;y<=AH;y++){let r=0;for(let x=1;x<=AW;x++){r+=ch[(y-1)*AW+x-1];I[y*(AW+1)+x]=I[(y-1)*(AW+1)+x]+r}}return I}
+function bm(I,x,y,r){const x0=Math.max(0,x-r),x1=Math.min(AW,x+r+1),y0=Math.max(0,y-r),y1=Math.min(AH,y+r+1),w=AW+1;return(I[y1*w+x1]-I[y0*w+x1]-I[y1*w+x0]+I[y0*w+x0])/((x1-x0)*(y1-y0))}
+function analyse(src,st){
+  sx.drawImage(src,0,0,AW,AH);const d=sx.getImageData(0,0,AW,AH).data;
+  const R=new Float32Array(N),G=new Float32Array(N),B=new Float32Array(N),L=new Float32Array(N),h=new Float32Array(16);
+  for(let i=0;i<N;i++){R[i]=d[i*4];G[i]=d[i*4+1];B[i]=d[i*4+2];L[i]=.299*R[i]+.587*G[i]+.114*B[i];h[Math.min(15,L[i]>>4)]++}
+  for(let k=0;k<16;k++)h[k]/=N;
+  let cut=false;if(st.hist){let dd=0;for(let k=0;k<16;k++)dd+=Math.abs(h[k]-st.hist[k]);if(dd*.5>.4)cut=true}
+  st.hist=h;if(cut)st.gq=[];
+  const old=st.gq.length>=LAG?st.gq[0]:null,M=new Float32Array(N);if(old)for(let i=0;i<N;i++)M[i]=Math.abs(L[i]-old[i]);
+  const IM=integral(M),IR=integral(R),IG=integral(G),IB=integral(B),O=new Float32Array(N);let mx=0;
+  for(let y=0;y<AH;y++)for(let x=0;x<AW;x++){const i=y*AW+x;
+    const c=Math.abs(bm(IR,x,y,2)-bm(IR,x,y,12))+Math.abs(bm(IG,x,y,2)-bm(IG,x,y,12))+Math.abs(bm(IB,x,y,2)-bm(IB,x,y,12));
+    const v=.35*c+(old?7*bm(IM,x,y,3):0);O[i]=v;if(v>mx)mx=v}
+  st.gq.push(L);if(st.gq.length>LAG)st.gq.shift();
+  const k=255/Math.max(mx,120),u=new Uint8Array(N);for(let i=0;i<N;i++)u[i]=Math.min(255,O[i]*k);
+  return{map:u,cut};
+}
+
+/* ---------- grouping on stored maps ---------- */
+function gContour(mask,m,tau){const seen=new Uint8Array(N);let best=null,n=0;
+  for(const st of mask){if(seen[st])continue;const q=[st];seen[st]=1;let sum=0;const comp=[];
+    while(q.length){const p=q.pop();comp.push(p);sum+=m[p];const x=p%AW,y=(p/AW)|0;
+      if(x>0&&m[p-1]>=tau&&!seen[p-1]){seen[p-1]=1;q.push(p-1)}if(x<AW-1&&m[p+1]>=tau&&!seen[p+1]){seen[p+1]=1;q.push(p+1)}
+      if(y>0&&m[p-AW]>=tau&&!seen[p-AW]){seen[p-AW]=1;q.push(p-AW)}if(y<AH-1&&m[p+AW]>=tau&&!seen[p+AW]){seen[p+AW]=1;q.push(p+AW)}}
+    n++;if(!best||sum>best.sum)best={comp,sum}}
+  return{g:best?best.comp:[],n}}
+function gDbscan(mask,m){let pts=mask;if(pts.length>600){const s=Math.ceil(pts.length/600);pts=pts.filter((_,i)=>i%s===0)}
+  const n=pts.length,e2=2.6*2.6*(pts.length<mask.length?2.2:1),mp=4,lab=new Int32Array(n).fill(-2),X=pts.map(p=>p%AW),Y=pts.map(p=>(p/AW)|0);
+  const nb=i=>{const r=[];for(let j=0;j<n;j++){const dx=X[i]-X[j],dy=Y[i]-Y[j];if(dx*dx+dy*dy<=e2)r.push(j)}return r};let c=0;
+  for(let i=0;i<n;i++){if(lab[i]!==-2)continue;const A=nb(i);if(A.length<mp){lab[i]=-1;continue}lab[i]=c;const q=A.slice();
+    while(q.length){const j=q.pop();if(lab[j]===-1)lab[j]=c;if(lab[j]!==-2)continue;lab[j]=c;const Bn=nb(j);if(Bn.length>=mp)for(const z of Bn)q.push(z)}c++}
+  if(!c)return{g:mask,n:0};const sums=new Float64Array(c);for(let i=0;i<n;i++)if(lab[i]>=0)sums[lab[i]]+=m[pts[i]];
+  let b=0;for(let k=1;k<c;k++)if(sums[k]>sums[b])b=k;const g=[];for(let i=0;i<n;i++)if(lab[i]===b)g.push(pts[i]);return{g,n:c}}
+function groupMap(m,tau,method){const mask=[];for(let i=0;i<N;i++)if(m[i]>=tau)mask.push(i);
+  if(!mask.length)return{fx:null,n:0,mask};let r;
+  if(method==='contour')r=gContour(mask,m,tau);else if(method==='dbscan')r=gDbscan(mask,m);else r={g:mask,n:1};
+  let a=0,b=0;for(const p of r.g){a+=((p%AW)+.5)*m[p];b+=m[p]}return{fx:b?a/b/AW:null,n:r.n,mask}}
+
+/* ---------- per-config arrays (async, cached) ---------- */
+async function focusFor(method,tau){
+  const key=method+'|'+tau+'|'+S.tok;if(cacheF.has(key))return cacheF.get(key);
+  const fx=new Float32Array(S.n),gn=new Float32Array(S.n);let last=.5,tk=token;
+  for(let i=0;i<S.n;i++){
+    if(i%20===0){await new Promise(r=>setTimeout(r,0));if(tk!==token)return null}
+    const r=groupMap(S.maps.subarray(i*N,(i+1)*N),tau,method);if(r.fx!==null)last=r.fx;fx[i]=last;gn[i]=r.n}
+  const out={fx,gn};cacheF.set(key,out);return out}
+function colMass(tau){const key='m|'+tau+'|'+S.tok;if(cacheM.has(key))return cacheM.get(key);
+  const cm=new Float32Array(S.n*AW),tot=new Float32Array(S.n);
+  for(let i=0;i<S.n;i++)for(let p=0;p<N;p++){const v=S.maps[i*N+p];if(v>=tau){cm[i*AW+p%AW]+=v;tot[i]+=v}}
+  const o={cm,tot};cacheM.set(key,o);return o}
+function shotIds(){const id=new Int32Array(S.n);let s=0;for(let i=0;i<S.n;i++){if(S.cut[i]&&i>0)s++;id[i]=s}return id}
+function stabilise(fx,mode,winSec){
+  const n=S.n,u=new Float32Array(n),id=shotIds(),w=Math.max(1,Math.round(winSec/S.dt));
+  if(mode==='none'){u.set(fx);return u}
+  if(mode==='avg'){for(let i=0;i<n;i++){let a=0,c=0;for(let j=i;j>=0&&i-j<w&&id[j]===id[i];j--){a+=fx[j];c++}u[i]=a/c}return u}
+  if(mode==='centred'){const h=Math.floor(w/2);for(let i=0;i<n;i++){let a=0,c=0;for(let j=Math.max(0,i-h);j<=Math.min(n-1,i+h);j++){if(id[j]!==id[i])continue;a+=fx[j];c++}u[i]=a/c}return u}
+  if(mode==='static'){const k=Math.max(3,Math.round(1.5/S.dt));let i=0;while(i<n){let j=i;while(j<n&&id[j]===id[i])j++;let a=0,c=0;for(let q=i;q<Math.min(j,i+k);q++){a+=fx[q];c++}for(let q=i;q<j;q++)u[q]=a/c;i=j}return u}
+  return u}
+async function buildCfg(method,stab,tau){
+  if(method==='center'){const fx=new Float32Array(S.n).fill(.5);return finish(fx,new Float32Array(S.n),'none',tau,true)}
+  const f=await focusFor(method,tau);if(!f)return null;return finish(f.fx,f.gn,stab,tau,false)}
+function finish(fx,gn,stab,tau,center){
+  const c=S.ratio*S.H/S.W,cf=Math.min(1,c),u=center?fx:stabilise(fx,stab,S.win/10),l=new Float32Array(S.n);
+  for(let i=0;i<S.n;i++)l[i]=Math.min(Math.max(u[i]-cf/2,0),1-cf);
+  const cmv=colMass(tau);let jit=0,cov=0,cc=0,gs=0;
+  for(let i=0;i<S.n;i++){if(i>0&&!S.cut[i])jit+=Math.abs(l[i]-l[i-1]);
+    if(cmv.tot[i]>0){let a=0;const x0=Math.floor(l[i]*AW),x1=Math.min(AW,Math.ceil((l[i]+cf)*AW));for(let x=x0;x<x1;x++)a+=cmv.cm[i*AW+x];cov+=a/cmv.tot[i];cc++}gs+=gn[i]}
+  return{fx,u,l,cf,jitter:100*jit/S.dur,cov:cc?cov/cc:0,grp:gs/S.n}}
+async function recompute(){
+  if(!S.ready)return;const tk=++token;setStatus('Menghitung konfigurasi…');
+  const a=await buildCfg(S.grp,S.stab,S.tau);if(tk!==token||!a)return;
+  const cm=S.cmp==='center'?'center':S.cmp,b=await buildCfg(cm,S.cstab,S.tau);if(tk!==token||!b)return;
+  curA=a;curB=b;resize();showMetrics();setStatus('Selesai. Putar video atau klik linimasa.');drawAll()}
+
+/* ---------- analysis pass ---------- */
+function setStatus(t,err){const e=$('status');e.textContent=t;e.className='status'+(err?' err':'')}
+function steps(k){[...$('steps').children].forEach((li,i)=>li.classList.toggle('on',i<=k))}
+function seekTo(t){return new Promise(res=>{let done=false;const f=()=>{if(done)return;done=true;vid.removeEventListener('seeked',f);res()};vid.addEventListener('seeked',f);setTimeout(f,2500);vid.currentTime=Math.min(t,Math.max(0,vid.duration-.05))})}
+async function runAnalysis(){
+  if(S.busy)return;S.busy=true;S.ready=false;token++;$('go').disabled=true;pause();$('ph').hidden=true;steps(2);
+  const dt=S.kind==='sample'?.1:Math.max(.1,S.dur/MAXS),n=Math.max(2,Math.floor(S.dur/dt));S.dt=dt;S.n=n;
+  S.maps=new Uint8Array(n*N);S.cut=new Uint8Array(n);S.tok=(S.tok||0)+1;cacheF.clear();cacheM.clear();
+  const st={gq:[],hist:null};
+  for(let i=0;i<n;i++){const t=i*dt;
+    if(S.kind==='sample'){drawSample(spx,t)}else{await seekTo(t)}
+    const r=analyse(S.kind==='sample'?samp:vid,st);S.maps.set(r.map,i*N);S.cut[i]=r.cut?1:0;
+    if(i%5===0){$('pbar').style.width=(100*i/n)+'%';setStatus('Menganalisis frame '+(i+1)+' dari '+n+'…');await new Promise(r=>setTimeout(r,0))}}
+  $('pbar').style.width='100%';S.ready=true;S.busy=false;$('go').disabled=false;$('go').textContent='Analisis ulang';
+  S.t=0;if(S.kind==='file')vid.currentTime=0;
+  await recompute();$('play').disabled=false;$('restart').disabled=false;$('rec').disabled=false;steps(3)}
+
+/* ---------- rendering ---------- */
+function resize(){const W=Math.min(S.W,960),H=Math.round(W*S.H/S.W);cvO.width=W;cvO.height=H;
+  const cw=Math.max(40,Math.round(S.ratio*H));cvA.width=cw;cvA.height=H;cvB.width=cw;cvB.height=H;
+  const lb={1:'1:1',.8:'4:5',.5625:'9:16'}[S.ratio];$('tagA').textContent=lb;
+  $('tagB').textContent=(S.cmp==='center'?'crop tengah':{kmeans:'K-Means',contour:'Kontur',dbscan:'DBSCAN'}[S.cmp])+' · '+lb;
+  $('tag0').textContent=S.W+'×'+S.H}
+function lerpL(cfg,t){const f=t/S.dt,i0=Math.min(S.n-1,Math.max(0,Math.floor(f))),i1=Math.min(S.n-1,i0+1),a=f-i0;
+  return(S.cut[i1]||i0===i1)?cfg.l[i0]:cfg.l[i0]*(1-a)+cfg.l[i1]*a}
+function curSrc(){if(S.kind==='sample'){drawSample(spx,S.t);return samp}return vid}
+function drawAll(){
+  if(!S.ready||!curA)return;const src=curSrc(),W=cvO.width,H=cvO.height;
+  const sw=S.kind==='sample'?640:vid.videoWidth,sh=S.kind==='sample'?360:vid.videoHeight;
+  const lA=lerpL(curA,S.t),lB=lerpL(curB,S.t);
+  xO.drawImage(src,0,0,W,H);
+  const cw=curA.cf*W;xO.lineWidth=3;xO.setLineDash([]);xO.strokeStyle='#34d9a3';xO.strokeRect(lA*W+1.5,1.5,cw-3,H-3);
+  xO.setLineDash([8,6]);xO.strokeStyle='#f2b34c';xO.strokeRect(lB*W+1.5,4.5,cw-3,H-9);xO.setLineDash([]);
+  xA.drawImage(src,lA*sw,0,curA.cf*sw,sh,0,0,cvA.width,cvA.height);
+  xB.drawImage(src,lB*sw,0,curB.cf*sw,sh,0,0,cvB.width,cvB.height);
+  drawTL();$('time').textContent=S.t.toFixed(1)+' / '+S.dur.toFixed(1)+' dtk'}
+function drawTL(){
+  const W=tl.width,H=tl.height,P=8;xT.clearRect(0,0,W,H);xT.strokeStyle='#1f2d3b';xT.lineWidth=1;
+  for(const f of[0,.5,1]){const y=P+f*(H-2*P);xT.beginPath();xT.moveTo(0,y);xT.lineTo(W,y);xT.stroke()}
+  xT.fillStyle='#8da0b1';xT.font='11px JetBrains Mono,monospace';xT.fillText('kanan',6,P+12);xT.fillText('kiri',6,H-P-4);
+  if(!curA)return;const X=i=>i/(S.n-1)*(W-1),Y=v=>P+(1-v)*(H-2*P);
+  xT.strokeStyle='#ff7a6b';xT.lineWidth=2;for(let i=1;i<S.n;i++)if(S.cut[i]){xT.beginPath();xT.moveTo(X(i),0);xT.lineTo(X(i),H);xT.stroke()}
+  const line=(arr,col,w,off)=>{xT.strokeStyle=col;xT.lineWidth=w;xT.beginPath();for(let i=0;i<S.n;i++){const v=off(arr,i),x=X(i),y=Y(v);(i&&!S.cut[i])?xT.lineTo(x,y):xT.moveTo(x,y)}xT.stroke()};
+  line(curA.fx,'#6e8aa3',1.5,(a,i)=>a[i]);
+  line(curB,'#f2b34c',2,(c,i)=>c.l[i]+c.cf/2);line(curA,'#34d9a3',2.5,(c,i)=>c.l[i]+c.cf/2);
+  const px=S.t/S.dur*(W-1);xT.strokeStyle='#e7eef4';xT.lineWidth=2;xT.beginPath();xT.moveTo(px,0);xT.lineTo(px,H);xT.stroke()}
+function showMetrics(){
+  const f=(a,b,hi)=>{const A=$(a),B=$(b);return(x,y)=>{A.textContent=x;B.textContent=y}};
+  $('jA').textContent=curA.jitter.toFixed(2);$('jB').textContent=curB.jitter.toFixed(2);
+  $('cA').textContent=(curA.cov*100).toFixed(1)+'%';$('cB').textContent=(curB.cov*100).toFixed(1)+'%';
+  $('gA').textContent=curA.grp.toFixed(1);$('gB').textContent=S.cmp==='center'?'–':curB.grp.toFixed(1);
+  $('jA').className='n'+(curA.jitter<curB.jitter?' best':'');$('jB').className='n'+(curB.jitter<curA.jitter?' best':'');
+  $('cA').className='n'+(curA.cov>curB.cov?' best':'');$('cB').className='n'+(curB.cov>curA.cov?' best':'')}
+
+/* ---------- playback ---------- */
+let rec=null;
+function play(){if(!S.ready)return;S.playing=true;$('play').textContent='Jeda';if(S.kind==='file'){vid.currentTime=S.t;vid.play().catch(()=>{})}}
+function pause(){S.playing=false;$('play').textContent='Putar';if(S.kind==='file')vid.pause()}
+function loop(now){
+  const dt=Math.min(.1,(now-S.last)/1000);S.last=now;
+  if(S.ready&&curA){
+    if(S.playing){
+      if(S.kind==='sample')S.t+=dt;else S.t=vid.currentTime;
+      if(S.t>=S.dur-.05){if(rec){stopRec()}S.t=0;if(S.kind==='file'){vid.currentTime=0;if(!rec)vid.play().catch(()=>{})}}}
+    drawAll()}
+  requestAnimationFrame(loop)}
+function tlSeek(e){if(!S.ready)return;const r=tl.getBoundingClientRect(),f=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));
+  S.t=f*(S.dur-.06);if(S.kind==='file')vid.currentTime=S.t;drawAll()}
+let dragTl=false;tl.addEventListener('pointerdown',e=>{dragTl=true;tl.setPointerCapture(e.pointerId);tlSeek(e)});
+tl.addEventListener('pointermove',e=>{if(dragTl)tlSeek(e)});tl.addEventListener('pointerup',()=>dragTl=false);
+
+/* ---------- recording (WebM) ---------- */
+function startRec(){
+  if(!S.ready||rec)return;if(typeof MediaRecorder==='undefined'||!cvA.captureStream){$('recst').textContent='Browser ini tidak mendukung perekaman.';return}
+  const cv=$('recwho').value==='A'?cvA:cvB,stream=cv.captureStream(30);let mime='video/webm;codecs=vp9';
+  if(!MediaRecorder.isTypeSupported(mime))mime='video/webm';
+  const mr=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4e6}),chunks=[];
+  mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  mr.onstop=()=>{const url=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));
+    const a=document.createElement('a');a.href=url;a.download='smartvidcrop_'+($('recwho').value==='A'?'hasil':'pembanding')+'.webm';a.textContent='Unduh rekaman (WebM)';a.className='dl';
+    const st=$('recst');st.textContent='Selesai. ';st.appendChild(a);rec=null;$('rec').disabled=false};
+  rec=mr;$('rec').disabled=true;$('recst').textContent='Merekam…';S.t=0;if(S.kind==='file')vid.currentTime=0;mr.start();play()}
+function stopRec(){if(rec&&rec.state!=='inactive'){rec.stop();pause()}}
+
+/* ---------- inputs ---------- */
+function setFile(f){if(!f)return;
+  const okExt=/\.(mp4|webm|mov|m4v|ogv|mkv|avi|wmv|flv|mpg|mpeg|3gp|ts|mts|m2ts|vob|f4v|asf|divx|ogg)$/i;
+  if(!/^video\//.test(f.type)&&!okExt.test(f.name)){const m='Berkas bukan video yang dikenali: '+f.name;setStatus(m,1);$('fileinfo').textContent=m;return}
+  pause();S.ready=false;curA=curB=null;$('play').disabled=true;$('restart').disabled=true;$('rec').disabled=true;$('ph').hidden=true;
+  $('fileinfo').textContent='Memuat '+f.name+'…';tryLoad(URL.createObjectURL(f),f,false)}
+function tryLoad(url,f,converted){
+  vid.onerror=null;vid.onloadedmetadata=null;vid.src=url;
+  vid.onloadedmetadata=()=>{S.kind='file';S.W=vid.videoWidth;S.H=vid.videoHeight;S.dur=vid.duration;S.t=0;resize();
+    if(!S.W||!isFinite(S.dur)){return failLoad(f,converted)}
+    $('fileinfo').innerHTML='';$('fileinfo').append(f.name+' · '+S.W+'×'+S.H+' · '+S.dur.toFixed(1)+' dtk'+(converted?' (sudah dikonversi ke MP4)':'')+'. ');
+    const b=document.createElement('button');b.type='button';b.className='link';b.textContent='Pakai adegan contoh';b.onclick=useSample;$('fileinfo').append(b);
+    if(S.W<S.H)setStatus('Video ini potret. SmartVidCrop dibuat untuk video landscape.',1);else setStatus('Video dimuat. Pilih format lalu tekan Analisis.');
+    $('go').textContent='Analisis video';$('pbar').style.width='0';$('ph').hidden=false;steps(1);vid.currentTime=0;
+    vid.onseeked=()=>{if(!S.ready&&!S.busy){xO.drawImage(vid,0,0,cvO.width,cvO.height)}}};
+  vid.onerror=()=>failLoad(f,converted)}
+async function failLoad(f,converted){
+  if(converted){const m='Hasil konversi pun tidak bisa dibuka. Coba berkas lain.';setStatus(m,1);$('fileinfo').textContent=m;return}
+  let ok=false;if(location.protocol.startsWith('http')){try{const r=await fetch('/api/ping');const j=await r.json();ok=!!j.ffmpeg}catch(e){}}
+  if(!ok){const m='Browser tidak bisa membuka format ini ('+f.name+'). Jalankan lewat server.py (ada di folder) agar semua format dikonversi otomatis, atau ubah dulu ke MP4 H.264.';setStatus(m,1);$('fileinfo').textContent=m;return}
+  setStatus('Format tidak didukung langsung. Mengonversi dengan ffmpeg… (tunggu sebentar)');$('fileinfo').textContent='Mengonversi '+f.name+'…';$('pbar').style.width='40%';
+  try{const r=await fetch('/convert',{method:'POST',headers:{'X-Filename':encodeURIComponent(f.name)},body:f});
+    if(!r.ok)throw new Error(await r.text());const blob=await r.blob();$('pbar').style.width='0';tryLoad(URL.createObjectURL(blob),f,true)}
+  catch(e){$('pbar').style.width='0';const m='Konversi gagal: '+String(e.message||e).slice(0,160);setStatus(m,1);$('fileinfo').textContent=m}}
+function useSample(){pause();S.kind='sample';S.W=640;S.H=360;S.dur=12;S.t=0;resize();
+  $('fileinfo').innerHTML='Adegan contoh dimuat. <button type="button" class="link" id="usesample2">Muat ulang</button>';$('usesample2').onclick=useSample;
+  $('go').textContent='Analisis video';runAnalysis()}
+const fin=$('file');const openPick=()=>{fin.value='';fin.click()};
+$('pick').onclick=openPick;$('drop').onclick=openPick;$('drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPick()}};
+fin.onchange=e=>{const f=e.target.files&&e.target.files[0];if(f)setFile(f)};
+const drop=$('drop');['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>setFile(e.dataTransfer.files[0]));
+$('usesample').onclick=useSample;$('go').onclick=runAnalysis;
+$('play').onclick=()=>S.playing?pause():play();$('restart').onclick=()=>{S.t=0;if(S.kind==='file')vid.currentTime=0;drawAll()};
+$('rec').onclick=startRec;
+const wo=()=>$('win-o').textContent=(S.win/10).toFixed(1)+' dtk';
+document.querySelectorAll('input[name=ratio]').forEach(e=>e.onchange=()=>{S.ratio=+e.value;steps(1);recompute()});
+document.querySelectorAll('input[name=grp]').forEach(e=>e.onchange=()=>{S.grp=e.value;recompute()});
+document.querySelectorAll('input[name=stab]').forEach(e=>e.onchange=()=>{S.stab=e.value;recompute()});
+document.querySelectorAll('input[name=cmp]').forEach(e=>e.onchange=()=>{S.cmp=e.value;recompute()});
+document.querySelectorAll('input[name=cstab]').forEach(e=>e.onchange=()=>{S.cstab=e.value;recompute()});
+let dbt;$('win').oninput=e=>{S.win=Math.round(+e.target.value);$('win-o').textContent=(S.win*.1).toFixed(1)+' dtk';clearTimeout(dbt);dbt=setTimeout(recompute,150)};
+$('tau').oninput=e=>{S.tau=+e.target.value;$('tau-o').textContent=S.tau;clearTimeout(dbt);dbt=setTimeout(recompute,250)};
+resize();requestAnimationFrame(t=>{S.last=t;loop(t)});useSample();
+})();
+</script>
+</body>
+</html>
